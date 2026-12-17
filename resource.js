@@ -14,7 +14,10 @@ function readPage() {
 		shop: window.Shopify?.shop,
 		type: page?.resourceType,
 		id: page?.resourceId,
+		theme: window.Shopify?.theme,
+		origin: location.origin,
 		path: location.pathname,
+		search: location.search,
 	};
 }
 
@@ -27,24 +30,24 @@ function adminPath({ shop, type, id, path }) {
 	return TYPES.includes(type) ? `${type}s/${id}` : null;
 }
 
-// Values come from the page: validate so a hostile site can't pick the destination
-function adminUrl(page) {
-	if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i.test(page.shop) || !/^\d+$/.test(page.id)) return null;
-	const path = adminPath(page);
+// Admin link for the page's resource, or null
+export function adminUrl(page) {
+	const path = /^\d+$/.test(page.id) && adminPath(page);
 	// Shopify redirects this to admin.shopify.com/store/...
-	return path && `https://${page.shop}/admin/${path}`;
+	return path ? `https://${page.shop}/admin/${path}` : null;
 }
 
-// { type, url } for the tab's Shopify resource, or null
-export async function findResource(tabId) {
+// The tab's Shopify data, or null if it isn't a storefront.
+// Everything but the shop is unvalidated: check it before building a URL from it
+export async function readTab(tabId) {
 	try {
 		const [{ result }] = await chrome.scripting.executeScript({
 			target: { tabId },
 			world: 'MAIN', // the Shopify globals aren't visible from the isolated world
 			func: readPage,
 		});
-		const url = adminUrl(result ?? {});
-		return url && { type: result.type, url };
+		// Stops a hostile site picking the destination of the admin links
+		return /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i.test(result?.shop) ? result : null;
 	} catch {
 		// Pages Chrome won't inject into, e.g. chrome:// and the Web Store
 		return null;
