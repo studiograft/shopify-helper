@@ -8,6 +8,14 @@ const ROLES = { main: 'Live', unpublished: 'Unpublished', development: 'Developm
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 const page = await readTab(tab.id);
 
+let toastTimer;
+function toast(message) {
+	const output = document.getElementById('toast');
+	output.textContent = message;
+	clearTimeout(toastTimer);
+	toastTimer = setTimeout(() => (output.textContent = ''), 2000);
+}
+
 function addButton(label, onClick) {
 	const number = document.querySelectorAll('button').length + 1;
 	const key = document.createElement('kbd');
@@ -20,7 +28,7 @@ function addButton(label, onClick) {
 	button.type = 'button';
 	button.setAttribute('aria-keyshortcuts', number);
 	button.append(key, text);
-	button.addEventListener('click', () => onClick(text));
+	button.addEventListener('click', onClick);
 	document.body.append(button);
 }
 
@@ -32,26 +40,44 @@ function addLink(label, url) {
 }
 
 function addCopy(label, value) {
-	addButton(label, async (text) => {
+	addButton(label, async () => {
 		await navigator.clipboard.writeText(value);
-		text.textContent = `Copied ${value}`;
+		toast(label.replace('Copy', 'Copied'));
 	});
+}
+
+// Runs in the page, for its cart cookie
+async function clearCart() {
+	return (await fetch('/cart/clear.js', { method: 'POST' })).ok;
+}
+
+async function emptyCart() {
+	const [{ result: ok }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: clearCart }).catch(() => [{}]);
+	if (!ok) {
+		toast('Couldn\'t empty cart');
+		return;
+	}
+	await chrome.tabs.reload(tab.id);
+	window.close();
 }
 
 function build({ shop, type, id, theme, origin, path, search }) {
 	const params = new URLSearchParams(search);
 	const variant = params.get('variant');
-	params.delete('preview_theme_id'); // would carry the previewed theme over to the other site
+	// Shopify's preview parameters, which don't belong in links to other places
+	for (const name of ['preview_theme_id', '_ab', '_fd', '_sc']) params.delete(name);
 	const pathAndQuery = path + (params.size ? `?${params}` : '');
 
 	const admin = adminUrl(page);
 	if (admin) addLink(`Open this ${type} in Shopify`, admin);
+	else addLink('Open store admin', `https://${shop}/admin`);
 	if (admin && type === 'product' && /^\d+$/.test(variant)) {
 		addLink('Open selected variant in Shopify', `${admin}/variants/${variant}`);
 	}
 
-	if (/^\d+$/.test(theme?.id)) {
-		addLink('Open in theme editor', `https://${shop}/admin/themes/${theme.id}/editor?previewPath=${encodeURIComponent(pathAndQuery)}`);
+	const themeId = /^\d+$/.test(theme?.id) && theme.id;
+	if (themeId) {
+		addLink('Open in theme editor', `https://${shop}/admin/themes/${themeId}/editor?previewPath=${encodeURIComponent(pathAndQuery)}`);
 	}
 
 	if (/^http:\/\/(127\.0\.0\.1|localhost)(:|$)/.test(origin)) {
@@ -69,6 +95,15 @@ function build({ shop, type, id, theme, origin, path, search }) {
 		addCopy('Copy ID', `${id}`);
 		addCopy('Copy GID', `gid://shopify/${type[0].toUpperCase()}${type.slice(1)}/${id}`);
 	}
+
+	if (themeId && theme.role !== 'main') {
+		// Same parameters as the admin's own preview links
+		const query = `_ab=0&_fd=0&_sc=1&preview_theme_id=${themeId}` + (params.size ? `&${params}` : '');
+		addCopy('Copy preview link', `https://${shop}${path}?${query}`);
+	}
+
+	// Number keys stop at 9, which a product variant in a preview theme already reaches
+	addButton('Empty cart', emptyCart);
 }
 
 document.addEventListener('keydown', (event) => {

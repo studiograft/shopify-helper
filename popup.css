@@ -50,6 +50,20 @@ span {
 	overflow-wrap: anywhere;
 }
 
+/* Styled only while it has text, so it stays in the page for screen readers */
+#toast:not(:empty) {
+	position: fixed;
+	bottom: 10px;
+	left: 50%;
+	translate: -50%;
+	padding: 6px 12px;
+	border-radius: 6px;
+	background: light-dark(#1a1a1a, #f1f1f1);
+	color: light-dark(#fff, #1a1a1a);
+	white-space: nowrap;
+	pointer-events: none;
+}
+
 button:hover,
 button:focus-visible {
 	background: light-dark(#f1f1f1, #3a3b3d);

@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Shopify Helper",
-	"version": "1.4.0",
+	"version": "1.5.0",
 	"description": "Shortcuts from a Shopify storefront page to the admin, theme editor and dev server.",
 	"permissions": ["scripting"],
 	"host_permissions": ["*://*/*"],
